@@ -1,6 +1,7 @@
-/* Folder hierarchy builder — balanced two-column layout */
+/* Folder Hierarchy Links — modal layout, tree, and connection graph */
+
 .folder-hierarchy-modal {
-  width: min(1180px, 94vw);
+  width: min(1240px, 96vw);
 }
 
 .folder-hierarchy-modal .modal-content {
@@ -32,7 +33,13 @@
   white-space: nowrap;
 }
 
-/* The grid itself defines the shared height. Both columns fill it. */
+.fh-hint {
+  color: var(--text-muted);
+  font-size: 0.85em;
+  margin-bottom: 8px;
+}
+
+/* Two-column layout: tree + inline graph on the left, summary + preview on the right */
 .fh-layout {
   display: grid;
   grid-template-columns: minmax(420px, 1.5fr) minmax(280px, 1fr);
@@ -40,6 +47,14 @@
   height: min(66vh, 760px);
   min-height: 400px;
   align-items: stretch;
+}
+
+.fh-left {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
 }
 
 .fh-tree,
@@ -53,9 +68,9 @@
   scrollbar-gutter: stable;
 }
 
-.fh-tree {
-  height: 100%;
-  max-height: none;
+.fh-left .fh-tree {
+  flex: 1 1 auto;
+  height: auto;
   padding: 9px 10px;
 }
 
@@ -91,8 +106,70 @@
 .fh-preview {
   flex: 1 1 auto;
   height: auto;
-  max-height: none;
   padding: 8px 12px;
+}
+
+/* Filters and legend */
+.fh-graph-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-bottom: 8px;
+  font-size: 0.86em;
+}
+
+.fh-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.fh-filter-title {
+  color: var(--text-muted);
+}
+
+.fh-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 0.78em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.fh-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fh-legend-line {
+  width: 22px;
+  border-top: 3px solid var(--text-muted, #777);
+}
+
+.fh-legend-kept {
+  border-top-width: 1.5px;
+}
+
+.fh-legend-removed {
+  border-top: 2px dashed var(--color-red, #d0453b);
+}
+
+/* Tree structure and rows */
+.fh-tree-canvas {
+  position: relative;
+}
+
+.fh-tree-lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  overflow: visible;
+  pointer-events: none;
 }
 
 .fh-tree-item {
@@ -100,16 +177,29 @@
   min-width: 0;
 }
 
-.fh-tree-row {
+.fh-tree .fh-tree-children {
+  position: relative;
+  margin-left: 22px;
+  padding-left: 0;
+  border-left: 0;
+}
+
+.fh-tree .fh-tree-row {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  row-gap: 2px;
   min-height: 36px;
   padding: 3px 7px;
+  margin-bottom: 0;
   border-radius: 7px;
   white-space: nowrap;
-  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.fh-tree .fh-file-row {
+  min-height: 29px;
 }
 
 .fh-tree-row:hover {
@@ -120,17 +210,41 @@
   box-shadow: inset 0 0 0 1px var(--interactive-accent);
 }
 
-.fh-folder-icon,
-.fh-tree-row .fh-folder-icon {
-  /* Reset Obsidian's native button chrome: the icon should float in the tree. */
-  appearance: none !important;
-  -webkit-appearance: none !important;
+.fh-tree-row.is-selected {
+  background: var(--background-modifier-active-hover, rgba(124, 92, 224, 0.12));
+}
+
+.fh-tree .fh-tree-row.is-context .fh-folder-name {
+  color: var(--text-muted);
+}
+
+.fh-node {
+  flex: 0 0 14px;
+  height: 14px;
+}
+
+.fh-arrow {
+  flex: 0 0 12px;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+/* Folder and file icons */
+.fh-tree .fh-folder-icon,
+.fh-tree .fh-file-icon {
+  flex: 0 0 24px;
+  width: 24px;
+  min-width: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 27px;
-  width: 27px;
-  min-width: 27px;
+  padding: 0;
+}
+
+.fh-folder-icon,
+.fh-tree-row .fh-folder-icon {
+  appearance: none !important;
+  -webkit-appearance: none !important;
   height: 27px;
   min-height: 27px;
   padding: 0 !important;
@@ -157,7 +271,6 @@
   outline-offset: 1px;
 }
 
-/* Open and closed folders use genuinely different Lucide glyphs and tones. */
 .fh-folder-icon.is-open {
   color: var(--icon-color, var(--text-accent));
 }
@@ -175,7 +288,7 @@
 
 .fh-folder-icon.is-leaf {
   cursor: default;
-  opacity: .88;
+  opacity: 0.88;
 }
 
 .fh-folder-icon.is-leaf:hover {
@@ -184,146 +297,21 @@
   background: transparent !important;
 }
 
+.fh-tree .fh-file-icon {
+  color: var(--text-muted);
+}
+
+.fh-file-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Custom checkbox styling so indeterminate state is clearly distinct across themes */
 .fh-tree-row input[type="checkbox"] {
   flex: 0 0 auto;
   margin: 0 2px 0 0;
 }
 
-/* Nested groups draw continuous branch guides instead of relying on arrows. */
-.fh-tree-children {
-  position: relative;
-  margin-left: 20px;
-  padding-left: 13px;
-  border-left: 1px solid var(--background-modifier-border);
-}
-
-.fh-tree-children > .fh-tree-item::before {
-  content: "";
-  position: absolute;
-  z-index: 0;
-  top: 18px;
-  left: -13px;
-  width: 12px;
-  border-top: 1px solid var(--background-modifier-border);
-}
-
-.fh-folder-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 0.94em;
-}
-
-.fh-folder-count {
-  flex: 0 0 auto;
-  color: var(--text-muted);
-  font-size: 0.78em;
-}
-
-.fh-status {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  min-height: 20px;
-  font-size: 0.73em;
-  font-weight: 500;
-  line-height: 1;
-  padding: 3px 8px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
-/* Status colors are intentionally soft and adapt to the active Obsidian theme. */
-.fh-status-new {
-  color: var(--color-green);
-  background: rgba(var(--color-green-rgb), 0.12);
-  border-color: rgba(var(--color-green-rgb), 0.22);
-}
-
-.fh-status-linked {
-  color: var(--color-blue);
-  background: rgba(var(--color-blue-rgb), 0.12);
-  border-color: rgba(var(--color-blue-rgb), 0.22);
-}
-
-.fh-status-exists {
-  color: var(--text-muted);
-  background: var(--background-modifier-hover);
-  border-color: var(--background-modifier-border);
-}
-
-.fh-status-partial {
-  color: var(--color-orange);
-  background: rgba(var(--color-orange-rgb), 0.12);
-  border-color: rgba(var(--color-orange-rgb), 0.22);
-}
-
-.fh-status-conflict {
-  color: var(--text-error);
-  background: var(--background-modifier-error);
-  border-color: var(--background-modifier-error-hover);
-}
-
-.fh-preview-item,
-.fh-conflict {
-  border-bottom: 1px solid var(--background-modifier-border);
-  padding: 9px 2px;
-  overflow-wrap: anywhere;
-  line-height: 1.45;
-}
-
-.fh-preview-item:last-child,
-.fh-conflict:last-child {
-  border-bottom: 0;
-}
-
-.fh-conflict {
-  color: var(--text-error);
-}
-
-.fh-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-@media (max-width: 760px) {
-  .folder-hierarchy-modal {
-    width: 94vw;
-  }
-
-  .folder-hierarchy-modal .modal-content {
-    max-height: 88vh;
-    overflow-y: auto;
-  }
-
-  .fh-layout {
-    grid-template-columns: minmax(0, 1fr);
-    height: auto;
-    min-height: 0;
-    gap: 12px;
-  }
-
-  .fh-tree {
-    height: 34vh;
-    min-height: 220px;
-    max-height: 380px;
-  }
-
-  .fh-right {
-    height: 42vh;
-    min-height: 280px;
-  }
-
-  .fh-toolbar button {
-    flex: 1 1 auto;
-  }
-}
-
-/* Флажки рисуются явно: «частично выбрано» должно отличаться от пустого в любой теме. */
 .folder-hierarchy-modal input[type="checkbox"].fh-check {
   appearance: none;
   -webkit-appearance: none;
@@ -384,38 +372,175 @@
   outline-offset: 2px;
 }
 
-.fh-tree-row.is-selected { background: var(--background-modifier-active-hover, rgba(124, 92, 224, 0.12)); }
-.fh-tree-row { margin-bottom: 1px; }
-.fh-tree .fh-file-row { min-height: 29px; }
-.fh-arrow { flex: 0 0 12px; cursor: pointer; color: var(--text-muted); }
-.fh-file-icon { flex: 0 0 47px; display: inline-flex; justify-content: flex-end; color: var(--text-faint); }
-.fh-file-icon svg { width: 15px; height: 15px; }
-.fh-selection { flex: 0 0 auto; font-size: 0.76em; color: var(--text-accent); }
-.fh-selection-off { color: var(--text-warning, var(--text-muted)); }
-.fh-hint { color: var(--text-muted); font-size: 0.85em; margin-bottom: 8px; }
-.fh-more { margin: 4px 0 6px 28px; }
-/* Длинные пометки переносятся на вторую строку, а не уезжают за край панели. */
-.fh-tree .fh-tree-row { flex-wrap: wrap; row-gap: 2px; }
-.fh-tree .fh-folder-name { flex: 1 1 90px; }
-.fh-tree .fh-folder-name { min-width: 90px; }
+/* Labels, badges, and row actions */
+.fh-tree .fh-folder-name {
+  flex: 1 1 90px;
+  min-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.94em;
+}
 
-/* Граф связей в стиле Git Graph */
-.fh-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
-.fh-tabs .fh-tab.is-active { background: var(--interactive-accent, #7c5ce0); color: var(--text-on-accent, #fff); }
-.fh-graph-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.78em; color: var(--text-muted); margin-bottom: 6px; }
-.fh-legend-item { display: inline-flex; align-items: center; gap: 5px; }
-.fh-legend-line { width: 22px; border-top: 3px solid var(--text-muted, #777); }
-.fh-legend-kept { border-top-width: 1.5px; }
-.fh-legend-removed { border-top: 2px dashed var(--color-red, #d0453b); }
-.fh-graph { position: relative; width: max-content; min-width: 100%; }
-.fh-graph-lines { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
-.fh-graph-row { display: flex; align-items: center; gap: 8px; height: 30px; white-space: nowrap; border-radius: 5px; }
-.fh-graph-row:hover { background: var(--background-modifier-hover); }
-.fh-graph-row.is-folder .fh-graph-name { font-weight: 600; }
-.fh-graph-badge { font-size: 0.72em; padding: 0 7px; border: 1px solid var(--background-modifier-border); border-radius: 999px; color: var(--text-muted); }
-.fh-node-create .fh-graph-badge { color: var(--color-green, #2e8b57); border-color: currentColor; }
-.fh-node-trash .fh-graph-badge { color: var(--color-red, #d0453b); border-color: currentColor; }
-.fh-node-trash .fh-graph-name { text-decoration: line-through; }
+.fh-folder-count {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: 0.78em;
+}
+
+.fh-selection {
+  flex: 0 0 auto;
+  font-size: 0.76em;
+  color: var(--text-accent);
+}
+
+.fh-selection-off {
+  color: var(--text-warning, var(--text-muted));
+}
+
+.fh-status {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  font-size: 0.73em;
+  font-weight: 500;
+  line-height: 1;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.fh-tree .fh-tree-row > .fh-status {
+  margin-left: auto;
+}
+
+.fh-status-new {
+  color: var(--color-green);
+  background: rgba(var(--color-green-rgb), 0.12);
+  border-color: rgba(var(--color-green-rgb), 0.22);
+}
+
+.fh-status-linked {
+  color: var(--color-blue);
+  background: rgba(var(--color-blue-rgb), 0.12);
+  border-color: rgba(var(--color-blue-rgb), 0.22);
+}
+
+.fh-status-exists {
+  color: var(--text-muted);
+  background: var(--background-modifier-hover);
+  border-color: var(--background-modifier-border);
+}
+
+.fh-status-partial {
+  color: var(--color-orange);
+  background: rgba(var(--color-orange-rgb), 0.12);
+  border-color: rgba(var(--color-orange-rgb), 0.22);
+}
+
+.fh-status-conflict {
+  color: var(--text-error);
+  background: var(--background-modifier-error);
+  border-color: var(--background-modifier-error-hover);
+}
+
+.fh-inside,
+.fh-outside {
+  flex: 0 0 auto;
+  font-size: 0.74em;
+  color: var(--text-accent);
+}
+
+.fh-outside-removed {
+  color: var(--color-red, #d0453b);
+}
+
+.fh-manual {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.74em;
+  color: var(--text-accent);
+}
+
+.fh-tree .fh-manual-reset {
+  height: auto;
+  padding: 0 5px;
+  font-size: 1em;
+  line-height: 1.5;
+  box-shadow: none;
+}
+
+.fh-unlink {
+  font-size: 0.72em;
+  padding: 0 8px;
+  height: 22px;
+  box-shadow: none;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.fh-unlink:hover,
+.fh-unlink.is-pending {
+  color: var(--color-red, #d0453b);
+  border-color: currentColor;
+}
+
+.fh-more {
+  margin: 4px 0 6px 28px;
+}
+
+/* Drag-to-link interaction */
+.fh-tree .fh-node.fh-drag-handle {
+  position: relative;
+  cursor: grab;
+  touch-action: none;
+}
+
+.fh-node.fh-drag-handle::before {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
+}
+
+.fh-tree.is-dragging,
+.fh-tree.is-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.fh-tree .fh-tree-row.is-drop-target {
+  box-shadow: inset 0 0 0 1px var(--interactive-accent, #7c5ce0);
+}
+
+.fh-tree .fh-tree-row.is-drop-over {
+  box-shadow: inset 0 0 0 2px var(--interactive-accent, #7c5ce0);
+  background: var(--background-modifier-hover);
+}
+
+.fh-drag-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.fh-drag-layer path {
+  fill: none;
+  stroke: var(--interactive-accent, #7c5ce0);
+  stroke-width: 3;
+  stroke-dasharray: 6 4;
+}
+
+/* SVG graph palette and edge styles */
 .fh-color-0 { --fh-color: var(--color-blue, #2f81f7); }
 .fh-color-1 { --fh-color: var(--color-pink, #d63384); }
 .fh-color-2 { --fh-color: var(--color-green, #2e9e4f); }
@@ -423,52 +548,101 @@
 .fh-color-4 { --fh-color: var(--color-purple, #8957e5); }
 .fh-color-5 { --fh-color: var(--color-cyan, #1098ad); }
 .fh-color-6 { --fh-color: var(--color-yellow, #bf9000); }
-.fh-edge { fill: none; stroke: var(--fh-color); stroke-width: 2.5; stroke-linecap: round; }
-.fh-edge-kept { stroke-width: 1.8; }
-.fh-edge-removed { stroke: var(--color-red, #d0453b); stroke-width: 2; stroke-dasharray: 4 4; }
-.fh-dot-folder { fill: var(--background-primary, #fff); stroke: var(--fh-color); stroke-width: 3; }
-.fh-dot-file { fill: var(--fh-color); }
-.fh-tree .fh-tree-row > .fh-status { margin-left: auto; }
 
-.fh-graph-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-bottom: 8px; font-size: 0.86em; }
-.fh-filter { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-.fh-filter-title { color: var(--text-muted); }
-.fh-graph-row.is-context .fh-graph-name { color: var(--text-muted); font-weight: 400; }
-.fh-graph-row.is-context .fh-graph-badge { opacity: 0.55; }
-
-/* Граф связей внутри дерева: вместо прежних серых направляющих. */
-.folder-hierarchy-modal { width: min(1240px, 96vw); }
-.fh-left { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; }
-.fh-left .fh-tree { flex: 1 1 auto; height: auto; }
-.fh-tree-canvas { position: relative; }
-.fh-tree-lines { position: absolute; top: 0; left: 0; z-index: 2; overflow: visible; pointer-events: none; }
-.fh-tree .fh-tree-children { margin-left: 22px; padding-left: 0; border-left: 0; }
-.fh-tree .fh-tree-children > .fh-tree-item::before { content: none; }
-.fh-node { flex: 0 0 14px; height: 14px; }
-.fh-dot-unlinked { --fh-color: var(--text-faint, #aaa); }
-.fh-dot-folder.fh-dot-unlinked { stroke-width: 1.5; }
-.fh-tree .fh-tree-row.is-context .fh-folder-name { color: var(--text-muted); }
-.fh-inside, .fh-outside { flex: 0 0 auto; font-size: 0.74em; color: var(--text-accent); }
-.fh-outside-removed { color: var(--color-red, #d0453b); }
-@media (max-width: 760px) {
-  .fh-layout { grid-template-columns: minmax(0, 1fr); }
-  .fh-left { height: 52vh; min-height: 300px; }
+.fh-edge {
+  fill: none;
+  stroke: var(--fh-color);
+  stroke-width: 2.5;
+  stroke-linecap: round;
 }
 
-/* Значки, перетаскивание связи. Между строками нет зазоров, чтобы наведение не мигало. */
-.fh-tree .fh-tree-row { margin-bottom: 0; transition: none; }
-.fh-tree .fh-folder-icon, .fh-tree .fh-file-icon { flex: 0 0 24px; width: 24px; min-width: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
-.fh-tree .fh-file-icon { color: var(--text-muted); }
-.fh-tree .fh-node.fh-drag-handle { position: relative; cursor: grab; touch-action: none; }
-.fh-node.fh-drag-handle::before { content: ""; position: absolute; inset: -6px -4px; }
-.fh-tree.is-dragging, .fh-tree.is-dragging * { cursor: grabbing !important; user-select: none; }
-.fh-tree .fh-tree-row.is-drop-target { box-shadow: inset 0 0 0 1px var(--interactive-accent, #7c5ce0); }
-.fh-tree .fh-tree-row.is-drop-over { box-shadow: inset 0 0 0 2px var(--interactive-accent, #7c5ce0); background: var(--background-modifier-hover); }
-.fh-drag-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 3; }
-.fh-drag-layer path { fill: none; stroke: var(--interactive-accent, #7c5ce0); stroke-width: 3; stroke-dasharray: 6 4; }
-.fh-manual { display: inline-flex; align-items: center; gap: 4px; font-size: 0.74em; color: var(--text-accent); }
-.fh-tree .fh-manual-reset { height: auto; padding: 0 5px; font-size: 1em; line-height: 1.5; box-shadow: none; }
+.fh-edge-kept {
+  stroke-width: 1.8;
+}
 
-.fh-unlink { font-size: 0.72em; padding: 0 8px; height: 22px; box-shadow: none; color: var(--text-muted); background: transparent; border: 1px solid var(--background-modifier-border); border-radius: 999px; cursor: pointer; }
-.fh-unlink:hover { color: var(--color-red, #d0453b); border-color: currentColor; }
-.fh-unlink.is-pending { color: var(--color-red, #d0453b); border-color: currentColor; }
+.fh-edge-removed {
+  stroke: var(--color-red, #d0453b);
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+}
+
+.fh-dot-folder {
+  fill: var(--background-primary, #fff);
+  stroke: var(--fh-color);
+  stroke-width: 3;
+}
+
+.fh-dot-file {
+  fill: var(--fh-color);
+}
+
+.fh-dot-unlinked {
+  --fh-color: var(--text-faint, #aaa);
+}
+
+.fh-dot-folder.fh-dot-unlinked {
+  stroke-width: 1.5;
+}
+
+/* Preview pane & footer */
+.fh-preview-item,
+.fh-conflict {
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding: 9px 2px;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.fh-preview-item:last-child,
+.fh-conflict:last-child {
+  border-bottom: 0;
+}
+
+.fh-conflict {
+  color: var(--text-error);
+}
+
+.fh-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .folder-hierarchy-modal {
+    width: 94vw;
+  }
+
+  .folder-hierarchy-modal .modal-content {
+    max-height: 88vh;
+    overflow-y: auto;
+  }
+
+  .fh-layout {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    min-height: 0;
+    gap: 12px;
+  }
+
+  .fh-left {
+    height: 52vh;
+    min-height: 300px;
+  }
+
+  .fh-tree {
+    height: 34vh;
+    min-height: 220px;
+    max-height: 380px;
+  }
+
+  .fh-right {
+    height: 42vh;
+    min-height: 280px;
+  }
+
+  .fh-toolbar button {
+    flex: 1 1 auto;
+  }
+}

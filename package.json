@@ -1,8 +1,18 @@
 {
   "name": "obsidian-folder-hierarchy-links",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "private": true,
-  "description": "Obsidian plugin for creating folder-note hierarchies",
+  "description": "Obsidian plugin for building folder-note hierarchies and linking notes through frontmatter.",
+  "main": "main.js",
+  "license": "MIT",
+  "author": "leruetkins",
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "folder-notes",
+    "hierarchy",
+    "frontmatter"
+  ],
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "tsc --noEmit && node esbuild.config.mjs production",

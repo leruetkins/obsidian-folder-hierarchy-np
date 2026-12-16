@@ -1,9 +1,10 @@
 {
-  "id": "folder-hierarchy-links",
-  "name": "Folder Hierarchy Links",
-  "version": "0.1.18",
-  "minAppVersion": "1.5.0",
-  "description": "Builds folder-note hierarchies and links notes through the Ссылки frontmatter property.",
-  "author": "Local plugin",
+  "id": "folder-hierarchy-links-np",
+  "name": "Folder Hierarchy Links NP",
+  "version": "0.1.19",
+  "minAppVersion": "1.6.6",
+  "description": "Builds folder-note hierarchies and links notes upward through a configurable frontmatter property.",
+  "author": "leruetkins",
+  "authorUrl": "https://github.com/leruetkins",
   "isDesktopOnly": false
 }

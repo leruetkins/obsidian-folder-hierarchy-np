@@ -1,8 +1,8 @@
-// Модель связей для дерева в стиле Git Graph. Без зависимостей от Obsidian и DOM.
+// Link model for the tree overlay in Git Graph style. No Obsidian or DOM dependencies.
 export interface GraphWrite {
   path: string;
   owned: string[];
-  /** Цели, ссылки на которые добавляются или переписываются. */
+  /** Targets whose links are being added or rewritten. */
   targets?: string[];
   created?: boolean;
   trash?: boolean;
@@ -18,7 +18,7 @@ export interface LinkModel { edges: LinkEdge[]; nodes: Map<string, NodeInfo> }
 
 export const COLOR_COUNT = 7;
 
-/** Связи плагина такими, какими они станут после применения плана; удаляемые помечаются. */
+/** Computes plugin-owned edges as they will appear after applying the plan; removals are marked. */
 export function computeLinks(inScope: ReadonlySet<string>, links: Record<string, string[]>, writes: GraphWrite[]): LinkModel {
   const byPath = new Map(writes.map((write) => [write.path, write]));
   const edges: LinkEdge[] = [];
@@ -42,7 +42,7 @@ export function computeLinks(inScope: ReadonlySet<string>, links: Record<string,
     const write = byPath.get(source);
     const before = links[source] ?? [];
     const after = write ? (write.trash ? [] : write.owned) : before;
-    // Замена (одно убрано, другое добавлено) — это изменение, а не новое и не удаление.
+    // Replacing one target with another is categorized as changed rather than new + removed.
     const replaced = after.some((target) => !before.includes(target)) && before.some((target) => !after.includes(target));
     for (const target of new Set([...before, ...after])) {
       const state: EdgeState = !after.includes(target) ? 'removed' : before.includes(target) ? 'kept' : 'new';
@@ -53,7 +53,7 @@ export function computeLinks(inScope: ReadonlySet<string>, links: Record<string,
       if (category) node(source).categories.add(category);
     }
   }
-  // Удаляемые рисуются под остальными.
+  // Draw removed edges underneath kept and new edges.
   const weight: Record<EdgeState, number> = { removed: 0, kept: 1, new: 2 };
   edges.sort((a, b) => weight[a.state] - weight[b.state]);
   return { edges, nodes };
@@ -65,7 +65,7 @@ export function countCategories(paths: Iterable<string>, model: LinkModel): Reco
   return counts;
 }
 
-/** matched — подходящие под фильтр заметки; shown — они и вторые концы их линий. */
+/** matched: notes matching the active filter; shown: matched notes plus the other endpoint of their edges. */
 export function filterPaths(model: LinkModel, filter: ReadonlySet<Category>): { matched: Set<string>; shown: Set<string> } {
   const matched = new Set<string>();
   for (const [path, info] of model.nodes) {
@@ -78,7 +78,7 @@ export function filterPaths(model: LinkModel, filter: ReadonlySet<Category>): { 
   return { matched, shown };
 }
 
-/** Путь SVG: вниз по дорожке цели, затем плавный поворот к дочерней точке. */
+/** SVG path: straight down along the target lane, then a smooth curve to the child dot. */
 export function edgePath(x1: number, y1: number, x2: number, y2: number, bendHeight: number): string {
   const direction = y2 >= y1 ? 1 : -1;
   const bend = Math.min(bendHeight, Math.abs(y2 - y1));

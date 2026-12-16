@@ -1,13 +1,16 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import Plugin from '../src/main';
-import { TFile, TFolder } from './obsidian-mock';
+import { TFile, TFolder, setMockLanguage } from './obsidian-mock';
 
-beforeAll(() => { vi.stubGlobal('window', { setTimeout: () => 0 }); });
+beforeAll(() => {
+  vi.stubGlobal('window', { setTimeout: () => 0, clearTimeout: () => undefined });
+});
 
-async function make(initial: Record<string, string>) {
+async function make(initial: Record<string, string>, options?: { lang?: string; savedData?: unknown }) {
+  setMockLanguage(options?.lang ?? 'ru');
   const files = new Map(Object.entries(initial));
-  // Индекс ссылок намеренно «застывает» на момент reindex(), как отстающий индекс приложения.
+  // Intentionally freeze the link index on reindex() to simulate Obsidian's lagging metadataCache.
   let cache: Record<string, Record<string, number>> = {};
   const reindex = () => {
     cache = {};
@@ -38,12 +41,17 @@ async function make(initial: Record<string, string>) {
       read: async (file: TFile) => files.get(file.path)!,
       create: async (path: string, text: string) => { files.set(path, text); },
       process: async (file: TFile, fn: (text: string) => string) => { files.set(file.path, fn(files.get(file.path)!)); },
-      trash: async (file: TFile) => { files.delete(file.path); },
+    },
+    fileManager: {
+      trashFile: async (file: TFile) => { files.delete(file.path); return true; },
     },
     workspace: { on() {}, iterateAllLeaves() {} },
     metadataCache: { get resolvedLinks() { return cache; }, getFirstLinkpathDest: () => null },
   };
   const plugin = new (Plugin as any)(app) as any;
+  if (options?.savedData !== undefined) {
+    plugin.loadData = async () => options.savedData;
+  }
   await plugin.onload();
   const prepare = (selected: string[] | 'all') => {
     const root = plugin.buildTree('');
@@ -393,5 +401,44 @@ describe('чужой формат ссылок не переписывается
     mark(root);
     const plan = await v.plugin.buildPlan(root, new Set(['S/H/b.md']));
     expect(plan.writes.map((w: any) => w.path).sort()).toEqual(['S/H/b.md', 'S/L/L.md']);
+  });
+});
+
+describe('localization and configurable link property', () => {
+  it('uses "Links" by default when Obsidian language is English and supports undo', async () => {
+    const v = await make({ 'Projects/note.md': 'content' }, { lang: 'en' });
+    expect(v.plugin.settings.linkProperty).toBe('Links');
+    await v.build(['Projects']);
+    expect(v.files.get('Projects/note.md')).toContain('Links:\n  - "[Projects](Projects/Projects.md)"');
+    expect(v.files.get('Projects/Projects.md')).toContain('Links: []');
+    await v.undo();
+    expect(v.files.get('Projects/note.md')).toBe('content');
+    expect(v.files.has('Projects/Projects.md')).toBe(false);
+  });
+
+  it('supports custom property names with spaces', async () => {
+    const v = await make({ 'Docs/intro.md': 'hi' }, { lang: 'en' });
+    v.plugin.settings.linkProperty = 'Parent Links';
+    await v.build(['Docs']);
+    expect(v.files.get('Docs/intro.md')).toContain('"Parent Links":\n  - "[Docs](Docs/Docs.md)"');
+    v.plugin.journal = { version: 1, links: {}, generatedNotes: [], createdFrontmatter: [], createdLinksProperty: [] };
+    await v.plugin.syncFromFiles();
+    expect(v.plugin.journal.links['Docs/intro.md']).toEqual(['Docs/Docs.md']);
+    await v.undo();
+    expect(v.files.get('Docs/intro.md')).toBe('hi');
+  });
+
+  it('preserves legacy "Ссылки" property when upgrading with existing journal data', async () => {
+    const v = await make(
+      { 'P/a.md': '---\nСсылки:\n  - "[P](P/P.md)"\n---\n' },
+      {
+        lang: 'en',
+        savedData: {
+          settings: { linkFormat: 'markdown', excludeFolders: [] },
+          journal: { version: 1, links: { 'P/a.md': ['P/P.md'] }, generatedNotes: [] },
+        },
+      },
+    );
+    expect(v.plugin.settings.linkProperty).toBe('Ссылки');
   });
 });

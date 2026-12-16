@@ -1,6 +1,8 @@
 export type LinkFormat = 'markdown' | 'markdown-plain' | 'wikilink';
 export type ParseYaml = (yaml: string) => unknown;
 
+export const DEFAULT_LINK_PROPERTY = 'Links';
+
 export interface EditResult {
   ok: boolean;
   changed: boolean;
@@ -70,9 +72,14 @@ function yamlQuote(value: string): string {
   return JSON.stringify(value);
 }
 
+export function formatYamlKey(key: string): string {
+  const clean = key.trim() || DEFAULT_LINK_PROPERTY;
+  return /^[A-Za-z0-9_-]+$/.test(clean) || /^[\p{L}\p{N}_-]+$/u.test(clean) ? clean : JSON.stringify(clean);
+}
+
 function findTopLevelKey(lines: string[], key: string): number {
   const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pattern = new RegExp(`^(?:${escaped}|\"${escaped}\"|'${escaped}')\\s*:`);
+  const pattern = new RegExp(`^(?:${escaped}|"${escaped}"|'${escaped}')\\s*:`);
   return lines.findIndex((line) => pattern.test(line));
 }
 
@@ -98,104 +105,6 @@ function replaceFrontmatter(content: string, fm: FrontmatterInfo, lines: string[
   return content.slice(0, fm.start) + lines.join(fm.newline) + fm.newline + content.slice(fm.end);
 }
 
-export function addLinkToFrontmatter(content: string, link: string, parseYaml: ParseYaml): EditResult {
-  const fm = getFrontmatter(content);
-  if (!fm) {
-    const bom = content.startsWith('\uFEFF') ? '\uFEFF' : '';
-    const rest = bom ? content.slice(1) : content;
-    const newline: '\n' | '\r\n' = rest.includes('\r\n') ? '\r\n' : '\n';
-    const created = `${bom}---${newline}Ссылки:${newline}  - ${yamlQuote(link)}${newline}---${newline}${rest}`;
-    return { ok: true, changed: true, content: created };
-  }
-
-  const object = parseFrontmatterObject(fm.text, parseYaml);
-  if (!object) return { ok: false, changed: false, content, reason: 'Некорректный YAML frontmatter' };
-  const existing = object['Ссылки'];
-  if (existing !== undefined && existing !== null && !Array.isArray(existing)) {
-    return { ok: false, changed: false, content, reason: 'Свойство «Ссылки» существует, но не является списком' };
-  }
-  if (Array.isArray(existing) && existing.some((item) => typeof item === 'string' && extractTargetPath(item) === extractTargetPath(link))) {
-    return { ok: true, changed: false, content };
-  }
-
-  const lines = fm.text.split(/\r?\n/);
-  const keyIndex = findTopLevelKey(lines, 'Ссылки');
-  if (keyIndex < 0) {
-    if (lines.length && lines[lines.length - 1] === '') lines.pop();
-    lines.push('Ссылки:', `  - ${yamlQuote(link)}`);
-    return { ok: true, changed: true, content: replaceFrontmatter(content, fm, lines) };
-  }
-
-  const keyLine = lines[keyIndex];
-  if (existing === null) {
-    // «Ссылки: null» и «Ссылки: ~» превращаем в обычный пустой ключ, сохраняя комментарий.
-    lines[keyIndex] = keyLine.replace(/:\s*(?:null|Null|NULL|~)(?=\s|$)/, ':');
-  }
-  const normalizedLine = lines[keyIndex];
-  const colon = keyLine.indexOf(':');
-  const rawValue = normalizedLine.slice(colon + 1).trim();
-  if (rawValue.startsWith('[')) {
-    const inline = rawValue.match(/^(\[.*\])(\s*(?:#.*)?)$/);
-    if (!inline) return { ok: false, changed: false, content, reason: 'Неподдерживаемый многострочный inline-список «Ссылки»' };
-    const listText = inline[1];
-    const inner = listText.slice(1, -1).trim();
-    const appended = `${inner ? `${inner}, ` : ''}${yamlQuote(link)}`;
-    lines[keyIndex] = `${keyLine.slice(0, colon + 1)} ${`[${appended}]`}${inline[2]}`;
-  } else if (rawValue === '' || rawValue.startsWith('#')) {
-    const end = propertyEnd(lines, keyIndex);
-    const existingItem = lines.slice(keyIndex + 1, end).find((line) => /^\s*-\s+/.test(line));
-    const indent = existingItem?.match(/^(\s*)-/)?.[1] ?? '  ';
-    lines.splice(end, 0, `${indent}- ${yamlQuote(link)}`);
-  } else {
-    return { ok: false, changed: false, content, reason: 'Свойство «Ссылки» не является списком' };
-  }
-
-  return { ok: true, changed: true, content: replaceFrontmatter(content, fm, lines) };
-}
-
-export function replaceLinkInFrontmatter(content: string, targetPath: string, newLink: string, parseYaml: ParseYaml): EditResult {
-  const fm = getFrontmatter(content);
-  if (!fm) return { ok: false, changed: false, content, reason: 'Frontmatter отсутствует' };
-  const object = parseFrontmatterObject(fm.text, parseYaml);
-  if (!object || !Array.isArray(object['Ссылки'])) return { ok: false, changed: false, content, reason: 'Не удалось безопасно разобрать свойство «Ссылки»' };
-  const values = object['Ссылки'] as unknown[];
-  const normalizedTarget = normalizePath(targetPath);
-  const indices = values.map((value, index) => typeof value === 'string' && extractTargetPath(value) === normalizedTarget ? index : -1).filter((index) => index >= 0);
-  if (indices.length !== 1) return { ok: false, changed: false, content, reason: indices.length > 1 ? 'Найдено несколько совпадающих ссылок' : 'Ссылка из журнала не найдена в свойстве «Ссылки»' };
-  if (values[indices[0]] === newLink) return { ok: true, changed: false, content };
-
-  const lines = fm.text.split(/\r?\n/);
-  const keyIndex = findTopLevelKey(lines, 'Ссылки');
-  if (keyIndex < 0) return { ok: false, changed: false, content, reason: 'Свойство «Ссылки» не найдено' };
-  const colon = lines[keyIndex].indexOf(':');
-  const rawValue = lines[keyIndex].slice(colon + 1).trim();
-  if (rawValue.startsWith('[')) {
-    const inline = rawValue.match(/^(\[.*\])(\s*(?:#.*)?)$/);
-    if (!inline) return { ok: false, changed: false, content, reason: 'Неподдерживаемый inline-список «Ссылки»' };
-    const updated = values.map((value, index) => index === indices[0] ? newLink : value);
-    lines[keyIndex] = `${lines[keyIndex].slice(0, colon + 1)} [${updated.map((v) => JSON.stringify(v)).join(', ')}]${inline[2]}`;
-  } else {
-    const end = propertyEnd(lines, keyIndex);
-    const matchingLines: number[] = [];
-    for (let i = keyIndex + 1; i < end; i++) {
-      if (!/^\s*-\s+/.test(lines[i])) continue;
-      const scalarAndComment = lines[i].replace(/^\s*-\s+/, '').trim();
-      try {
-        const parsed = parseYaml(`value: ${scalarAndComment}`) as Record<string, unknown>;
-        if (parsed?.value === values[indices[0]]) matchingLines.push(i);
-      } catch { /* Leave unparseable lines untouched. */ }
-    }
-    if (matchingLines.length !== 1) return { ok: false, changed: false, content, reason: 'Не удалось однозначно найти строку ссылки для замены' };
-    const lineIndex = matchingLines[0];
-    const prefix = lines[lineIndex].match(/^(\s*-\s+)/)?.[1] ?? '  - ';
-    const oldScalar = lines[lineIndex].slice(prefix.length);
-    const commentAt = findYamlComment(oldScalar);
-    const comment = commentAt >= 0 ? ` ${oldScalar.slice(commentAt).trimStart()}` : '';
-    lines[lineIndex] = `${prefix}${yamlQuote(newLink)}${comment}`;
-  }
-  return { ok: true, changed: true, content: replaceFrontmatter(content, fm, lines) };
-}
-
 function findYamlComment(value: string): number {
   let quote: '"' | "'" | null = null;
   let escaped = false;
@@ -210,40 +119,186 @@ function findYamlComment(value: string): number {
   return -1;
 }
 
-export function removeLinkFromFrontmatter(content: string, targetPath: string, parseYaml: ParseYaml): EditResult {
+function findMatchingBlockLine(
+  lines: string[],
+  keyIndex: number,
+  end: number,
+  expectedScalar: unknown,
+  parseYaml: ParseYaml,
+): number | null {
+  const matchingLines: number[] = [];
+  for (let i = keyIndex + 1; i < end; i++) {
+    if (!/^\s*-\s+/.test(lines[i])) continue;
+    const scalarAndComment = lines[i].replace(/^\s*-\s+/, '').trim();
+    try {
+      const parsed = parseYaml(`value: ${scalarAndComment}`) as Record<string, unknown>;
+      if (parsed?.value === expectedScalar) matchingLines.push(i);
+    } catch { /* Leave unparseable lines untouched. */ }
+  }
+  return matchingLines.length === 1 ? matchingLines[0] : null;
+}
+
+export function addLinkToFrontmatter(
+  content: string,
+  link: string,
+  parseYaml: ParseYaml,
+  property: string = DEFAULT_LINK_PROPERTY,
+): EditResult {
   const fm = getFrontmatter(content);
-  if (!fm) return { ok: true, changed: false, content };
+  const yamlKey = formatYamlKey(property);
+  if (!fm) {
+    const bom = content.startsWith('\uFEFF') ? '\uFEFF' : '';
+    const rest = bom ? content.slice(1) : content;
+    const newline: '\n' | '\r\n' = rest.includes('\r\n') ? '\r\n' : '\n';
+    const created = `${bom}---${newline}${yamlKey}:${newline}  - ${yamlQuote(link)}${newline}---${newline}${rest}`;
+    return { ok: true, changed: true, content: created };
+  }
+
   const object = parseFrontmatterObject(fm.text, parseYaml);
-  if (!object || !Array.isArray(object['Ссылки'])) return { ok: false, changed: false, content, reason: 'Не удалось безопасно разобрать свойство «Ссылки»' };
-  const values = object['Ссылки'] as unknown[];
-  const normalizedTarget = normalizePath(targetPath);
-  const matching = values.filter((v) => typeof v === 'string' && extractTargetPath(v) === normalizedTarget);
-  if (matching.length !== 1) return { ok: false, changed: false, content, reason: matching.length > 1 ? 'Найдено несколько совпадающих ссылок; требуется ручная проверка' : 'Запись из журнала не найдена в свойстве «Ссылки»' };
+  if (!object) return { ok: false, changed: false, content, reason: 'Invalid YAML frontmatter' };
+  const existing = object[property];
+  if (existing !== undefined && existing !== null && !Array.isArray(existing)) {
+    return { ok: false, changed: false, content, reason: `Property "${property}" exists and is not a list` };
+  }
+  if (Array.isArray(existing) && existing.some((item) => typeof item === 'string' && extractTargetPath(item) === extractTargetPath(link))) {
+    return { ok: true, changed: false, content };
+  }
 
   const lines = fm.text.split(/\r?\n/);
-  const keyIndex = findTopLevelKey(lines, 'Ссылки');
-  if (keyIndex < 0) return { ok: false, changed: false, content, reason: 'Свойство «Ссылки» не найдено' };
+  const keyIndex = findTopLevelKey(lines, property);
+  if (keyIndex < 0) {
+    if (lines.length && lines[lines.length - 1] === '') lines.pop();
+    lines.push(`${yamlKey}:`, `  - ${yamlQuote(link)}`);
+    return { ok: true, changed: true, content: replaceFrontmatter(content, fm, lines) };
+  }
+
+  const keyLine = lines[keyIndex];
+  if (existing === null) {
+    // Convert "Prop: null" or "Prop: ~" into an empty key while keeping any trailing comment.
+    lines[keyIndex] = keyLine.replace(/:\s*(?:null|Null|NULL|~)(?=\s|$)/, ':');
+  }
+  const normalizedLine = lines[keyIndex];
+  const colon = keyLine.indexOf(':');
+  const rawValue = normalizedLine.slice(colon + 1).trim();
+  if (rawValue.startsWith('[')) {
+    const inline = rawValue.match(/^(\[.*\])(\s*(?:#.*)?)$/);
+    if (!inline) {
+      return { ok: false, changed: false, content, reason: `Unsupported multiline inline list for "${property}"` };
+    }
+    const listText = inline[1];
+    const inner = listText.slice(1, -1).trim();
+    const appended = `${inner ? `${inner}, ` : ''}${yamlQuote(link)}`;
+    lines[keyIndex] = `${keyLine.slice(0, colon + 1)} [${appended}]${inline[2]}`;
+  } else if (rawValue === '' || rawValue.startsWith('#')) {
+    const end = propertyEnd(lines, keyIndex);
+    const existingItem = lines.slice(keyIndex + 1, end).find((line) => /^\s*-\s+/.test(line));
+    const indent = existingItem?.match(/^(\s*)-/)?.[1] ?? '  ';
+    lines.splice(end, 0, `${indent}- ${yamlQuote(link)}`);
+  } else {
+    return { ok: false, changed: false, content, reason: `Property "${property}" is not a list` };
+  }
+
+  return { ok: true, changed: true, content: replaceFrontmatter(content, fm, lines) };
+}
+
+export function replaceLinkInFrontmatter(
+  content: string,
+  targetPath: string,
+  newLink: string,
+  parseYaml: ParseYaml,
+  property: string = DEFAULT_LINK_PROPERTY,
+): EditResult {
+  const fm = getFrontmatter(content);
+  if (!fm) return { ok: false, changed: false, content, reason: 'Missing frontmatter' };
+  const object = parseFrontmatterObject(fm.text, parseYaml);
+  if (!object || !Array.isArray(object[property])) {
+    return { ok: false, changed: false, content, reason: `Could not safely parse property "${property}"` };
+  }
+  const values = object[property] as unknown[];
+  const normalizedTarget = normalizePath(targetPath);
+  const indices = values
+    .map((value, index) => (typeof value === 'string' && extractTargetPath(value) === normalizedTarget ? index : -1))
+    .filter((index) => index >= 0);
+  if (indices.length !== 1) {
+    return {
+      ok: false,
+      changed: false,
+      content,
+      reason: indices.length > 1
+        ? `Multiple matching links found in "${property}"`
+        : `Journaled link not found in "${property}"`,
+    };
+  }
+  if (values[indices[0]] === newLink) return { ok: true, changed: false, content };
+
+  const lines = fm.text.split(/\r?\n/);
+  const keyIndex = findTopLevelKey(lines, property);
+  if (keyIndex < 0) return { ok: false, changed: false, content, reason: `Property "${property}" not found` };
   const colon = lines[keyIndex].indexOf(':');
   const rawValue = lines[keyIndex].slice(colon + 1).trim();
   if (rawValue.startsWith('[')) {
     const inline = rawValue.match(/^(\[.*\])(\s*(?:#.*)?)$/);
-    if (!inline) return { ok: false, changed: false, content, reason: 'Неподдерживаемый inline-список «Ссылки»' };
+    if (!inline) return { ok: false, changed: false, content, reason: `Unsupported inline list for "${property}"` };
+    const updated = values.map((value, index) => (index === indices[0] ? newLink : value));
+    lines[keyIndex] = `${lines[keyIndex].slice(0, colon + 1)} [${updated.map((v) => JSON.stringify(v)).join(', ')}]${inline[2]}`;
+  } else {
+    const end = propertyEnd(lines, keyIndex);
+    const lineIndex = findMatchingBlockLine(lines, keyIndex, end, values[indices[0]], parseYaml);
+    if (lineIndex === null) {
+      return { ok: false, changed: false, content, reason: 'Could not uniquely locate link line to replace' };
+    }
+    const prefix = lines[lineIndex].match(/^(\s*-\s+)/)?.[1] ?? '  - ';
+    const oldScalar = lines[lineIndex].slice(prefix.length);
+    const commentAt = findYamlComment(oldScalar);
+    const comment = commentAt >= 0 ? ` ${oldScalar.slice(commentAt).trimStart()}` : '';
+    lines[lineIndex] = `${prefix}${yamlQuote(newLink)}${comment}`;
+  }
+  return { ok: true, changed: true, content: replaceFrontmatter(content, fm, lines) };
+}
+
+export function removeLinkFromFrontmatter(
+  content: string,
+  targetPath: string,
+  parseYaml: ParseYaml,
+  property: string = DEFAULT_LINK_PROPERTY,
+): EditResult {
+  const fm = getFrontmatter(content);
+  if (!fm) return { ok: true, changed: false, content };
+  const object = parseFrontmatterObject(fm.text, parseYaml);
+  if (!object || !Array.isArray(object[property])) {
+    return { ok: false, changed: false, content, reason: `Could not safely parse property "${property}"` };
+  }
+  const values = object[property] as unknown[];
+  const normalizedTarget = normalizePath(targetPath);
+  const matching = values.filter((v) => typeof v === 'string' && extractTargetPath(v) === normalizedTarget);
+  if (matching.length !== 1) {
+    return {
+      ok: false,
+      changed: false,
+      content,
+      reason: matching.length > 1
+        ? 'Multiple matching links found; manual check required'
+        : `Journaled entry not found in "${property}"`,
+    };
+  }
+
+  const lines = fm.text.split(/\r?\n/);
+  const keyIndex = findTopLevelKey(lines, property);
+  if (keyIndex < 0) return { ok: false, changed: false, content, reason: `Property "${property}" not found` };
+  const colon = lines[keyIndex].indexOf(':');
+  const rawValue = lines[keyIndex].slice(colon + 1).trim();
+  if (rawValue.startsWith('[')) {
+    const inline = rawValue.match(/^(\[.*\])(\s*(?:#.*)?)$/);
+    if (!inline) return { ok: false, changed: false, content, reason: `Unsupported inline list for "${property}"` };
     const remaining = values.filter((v) => !(typeof v === 'string' && extractTargetPath(v) === normalizedTarget));
     const newValue = remaining.length ? `[${remaining.map((v) => JSON.stringify(v)).join(', ')}]` : '[]';
     lines[keyIndex] = `${lines[keyIndex].slice(0, colon + 1)} ${newValue}${inline[2]}`;
   } else {
     const end = propertyEnd(lines, keyIndex);
-    const matchingLines: number[] = [];
-    for (let i = keyIndex + 1; i < end; i++) {
-      if (!/^\s*-\s+/.test(lines[i])) continue;
-      const scalar = lines[i].replace(/^\s*-\s+/, '').trim();
-      try {
-        const parsed = parseYaml(`value: ${scalar}`) as Record<string, unknown>;
-        if (parsed?.value === matching[0]) matchingLines.push(i);
-      } catch { /* Leave unparseable lines untouched. */ }
+    const lineIndex = findMatchingBlockLine(lines, keyIndex, end, matching[0], parseYaml);
+    if (lineIndex === null) {
+      return { ok: false, changed: false, content, reason: 'Could not uniquely locate link line to remove' };
     }
-    if (matchingLines.length !== 1) return { ok: false, changed: false, content, reason: 'Не удалось однозначно найти строку ссылки' };
-    const lineIndex = matchingLines[0];
     const prefix = lines[lineIndex].match(/^(\s*-\s+)/)?.[1] ?? '  - ';
     const scalar = lines[lineIndex].slice(prefix.length);
     const commentAt = findYamlComment(scalar);
@@ -268,19 +323,20 @@ export function cleanupEmptyLinksProperty(
   content: string,
   propertyWasCreated: boolean,
   frontmatterWasCreated: boolean,
-  parseYaml: ParseYaml
+  parseYaml: ParseYaml,
+  property: string = DEFAULT_LINK_PROPERTY,
 ): EditResult {
   if (!propertyWasCreated && !frontmatterWasCreated) return { ok: true, changed: false, content };
   const fm = getFrontmatter(content);
   if (!fm) return { ok: true, changed: false, content };
   const object = parseFrontmatterObject(fm.text, parseYaml);
-  if (!object) return { ok: false, changed: false, content, reason: 'Не удалось разобрать frontmatter при очистке' };
-  const links = object['Ссылки'];
+  if (!object) return { ok: false, changed: false, content, reason: 'Failed to parse frontmatter during cleanup' };
+  const links = object[property];
   if (Array.isArray(links) && links.length > 0) return { ok: true, changed: false, content };
   if (links !== undefined && links !== null && !Array.isArray(links)) return { ok: true, changed: false, content };
 
   const lines = fm.text.split(/\r?\n/);
-  const keyIndex = findTopLevelKey(lines, 'Ссылки');
+  const keyIndex = findTopLevelKey(lines, property);
   if (keyIndex >= 0 && propertyWasCreated) {
     const end = propertyEnd(lines, keyIndex);
     const childLines = lines.slice(keyIndex + 1, end);
@@ -304,22 +360,30 @@ export function cleanupEmptyLinksProperty(
 
 export type ResolveLink = (link: string, source: string) => string | null;
 
-export function listLinks(content: string, parseYaml: ParseYaml): string[] {
+export function listLinks(
+  content: string,
+  parseYaml: ParseYaml,
+  property: string = DEFAULT_LINK_PROPERTY,
+): string[] {
   const fm = getFrontmatter(content);
-  const value = fm ? parseFrontmatterObject(fm.text, parseYaml)?.['Ссылки'] : null;
+  const value = fm ? parseFrontmatterObject(fm.text, parseYaml)?.[property] : null;
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 }
 
 /**
- * Приводит запись плагина к его собственному виду (с полным путём до target), если текст ссылки
- * изменился: например, приложение сократило путь или папку переименовали.
- * written — строка, которую плагин записал в прошлый раз.
+ * Normalizes a plugin-owned link back to its canonical target path if the link text changed
+ * (for example, Obsidian shortened the path or a folder was renamed).
  */
 export function ownedTargetPath(
-  content: string, source: string, target: string, written: string | undefined,
-  parseYaml: ParseYaml, resolve: ResolveLink,
+  content: string,
+  source: string,
+  target: string,
+  written: string | undefined,
+  parseYaml: ParseYaml,
+  resolve: ResolveLink,
+  property: string = DEFAULT_LINK_PROPERTY,
 ): string | null {
-  const links = listLinks(content, parseYaml);
+  const links = listLinks(content, parseYaml, property);
   const wanted = normalizePath(target);
   if (links.some((link) => extractTargetPath(link) === wanted)) return wanted;
   if (written && links.includes(written)) return extractTargetPath(written);
@@ -330,7 +394,7 @@ export function ownedTargetPath(
   return null;
 }
 
-/** Есть ли в тексте заметки (в теле или свойствах) ссылка на target. При сомнении отвечает «да». */
+/** Returns true if the note text (body or properties) references target; errs on the side of true. */
 export function referencesNote(content: string, source: string, target: string, resolve: ResolveLink): boolean {
   const found: string[] = [];
   for (const m of content.matchAll(/\[\[([^\]|#^\n]+)/g)) found.push(m[1]);
@@ -338,7 +402,7 @@ export function referencesNote(content: string, source: string, target: string, 
   const name = (path: string): string => path.split('/').pop()!.replace(/\.md$/i, '').toLowerCase();
   return found.some((raw) => {
     let link = raw.trim().replace(/\\$/, '');
-    try { link = decodeURIComponent(link); } catch { /* Оставляем как есть. */ }
+    try { link = decodeURIComponent(link); } catch { /* Keep raw link as-is. */ }
     const full = normalizePath(/\.md$/i.test(link) ? link : `${link}.md`);
     if (full.toLowerCase() === target.toLowerCase()) return true;
     const resolved = resolve(link, source);
@@ -347,8 +411,8 @@ export function referencesNote(content: string, source: string, target: string, 
 }
 
 /**
- * Является ли target заметкой папки, в которой лежит source (на любом уровне выше).
- * isFolderNote — source сам заметка папки, поэтому его собственная папка не подходит.
+ * Returns true if target is the folder note of an ancestor folder containing source.
+ * When isFolderNote is true, source's own folder is excluded so a folder note cannot link to itself.
  */
 export function isAncestorNote(source: string, target: string, vaultName: string, isFolderNote: boolean): boolean {
   const folderOf = (path: string): string => path.slice(0, Math.max(path.lastIndexOf('/'), 0));
