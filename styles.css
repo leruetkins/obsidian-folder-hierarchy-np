@@ -241,33 +241,32 @@
   padding: 0;
 }
 
-.fh-folder-icon,
-.fh-tree-row .fh-folder-icon {
-  appearance: none !important;
-  -webkit-appearance: none !important;
+.folder-hierarchy-modal .fh-tree .fh-tree-row button.fh-folder-icon {
+  appearance: none;
+  -webkit-appearance: none;
   height: 27px;
   min-height: 27px;
-  padding: 0 !important;
+  padding: 0;
   margin: 0;
-  border: 0 !important;
+  border: 0;
   outline: 0;
   border-radius: 5px;
   color: var(--text-muted);
-  background: transparent !important;
-  box-shadow: none !important;
+  background: transparent;
+  box-shadow: none;
   cursor: pointer;
 }
 
-.fh-folder-icon:hover,
-.fh-folder-icon:active {
-  border: 0 !important;
+.folder-hierarchy-modal .fh-tree .fh-tree-row button.fh-folder-icon:hover,
+.folder-hierarchy-modal .fh-tree .fh-tree-row button.fh-folder-icon:active {
+  border: 0;
   color: var(--interactive-accent);
-  background: transparent !important;
-  box-shadow: none !important;
+  background: transparent;
+  box-shadow: none;
 }
 
-.fh-folder-icon:focus-visible {
-  outline: 2px solid var(--interactive-accent) !important;
+.folder-hierarchy-modal .fh-tree .fh-tree-row button.fh-folder-icon:focus-visible {
+  outline: 2px solid var(--interactive-accent);
   outline-offset: 1px;
 }
 
@@ -291,10 +290,10 @@
   opacity: 0.88;
 }
 
-.fh-folder-icon.is-leaf:hover {
-  border: 0 !important;
+.folder-hierarchy-modal .fh-tree .fh-tree-row button.fh-folder-icon.is-leaf:hover {
+  border: 0;
   color: var(--text-muted);
-  background: transparent !important;
+  background: transparent;
 }
 
 .fh-tree .fh-file-icon {
@@ -507,9 +506,13 @@
   inset: -6px -4px;
 }
 
-.fh-tree.is-dragging,
-.fh-tree.is-dragging * {
-  cursor: grabbing !important;
+.folder-hierarchy-modal .fh-tree.is-dragging,
+.folder-hierarchy-modal .fh-tree.is-dragging *,
+.folder-hierarchy-modal .fh-tree.is-dragging .fh-tree-row .fh-node.fh-drag-handle,
+.folder-hierarchy-modal .fh-tree.is-dragging .fh-tree-row button.fh-folder-icon,
+.folder-hierarchy-modal .fh-tree.is-dragging .fh-tree-row .fh-unlink,
+.folder-hierarchy-modal .fh-tree.is-dragging .fh-tree-row input[type="checkbox"].fh-check {
+  cursor: grabbing;
   user-select: none;
 }
 

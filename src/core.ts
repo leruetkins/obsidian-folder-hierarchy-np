@@ -27,7 +27,7 @@ export function encodeMarkdownPath(path: string): string {
 
 export function makeLink(targetPath: string, label: string, format: LinkFormat): string {
   const path = normalizePath(targetPath).replace(/\.md$/i, '');
-  const safeLabel = label.replace(/[\[\]\\|]/g, '');
+  const safeLabel = label.replace(/[[\]\\|]/g, '');
   if (format === 'wikilink') return `[[${path}|${safeLabel}]]`;
   if (format === 'markdown-plain') return `[${safeLabel}](${normalizePath(targetPath)})`;
   return `[${safeLabel}](${encodeMarkdownPath(normalizePath(targetPath))})`;
@@ -90,7 +90,7 @@ function propertyEnd(lines: string[], start: number): number {
   return lines.length;
 }
 
-function parseFrontmatterObject(text: string, parseYaml: ParseYaml): Record<string, unknown> | null {
+export function parseFrontmatterObject(text: string, parseYaml: ParseYaml): Record<string, unknown> | null {
   try {
     const parsed = parseYaml(text);
     if (parsed === null || parsed === undefined) return {};

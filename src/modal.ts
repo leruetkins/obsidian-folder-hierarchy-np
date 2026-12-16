@@ -714,7 +714,7 @@ export class FolderBuilderModal extends Modal {
     for (const conflict of plan.conflicts) {
       const item = this.previewEl.createDiv({ cls: 'fh-conflict' });
       item.createEl('strong', { text: conflict.path });
-      item.createEl('div', { text: conflict.reason });
+      item.createDiv({ text: conflict.reason });
     }
     if (!plan.writes.length) this.previewEl.createEl('p', { text: s.noChanges });
     for (const write of plan.writes) {
@@ -730,7 +730,7 @@ export class FolderBuilderModal extends Modal {
           changes.push(this.mode === 'build' ? s.previewRemoveOutdated(targets) : s.previewRemove(targets));
         }
       }
-      item.createEl('div', { text: changes.join(' · ') });
+      item.createDiv({ text: changes.join(' · ') });
     }
   }
 

@@ -10,7 +10,7 @@ function createDefaultSettings(): FolderHierarchySettings {
   return {
     linkProperty: defaultLinkProperty(),
     linkFormat: 'markdown',
-    excludeFolders: ['.git', '.obsidian', '.trash', 'target', 'node_modules'],
+    excludeFolders: ['.git', '.trash', 'target', 'node_modules'],
   };
 }
 

@@ -1,5 +1,6 @@
 import { App, MarkdownView, TFile, TFolder, parseYaml } from 'obsidian';
 import {
+  ParseYaml,
   addLinkToFrontmatter,
   cleanupEmptyLinksProperty,
   extractTargetPath,
@@ -12,12 +13,15 @@ import {
   makeLink,
   normalizePath,
   ownedTargetPath,
+  parseFrontmatterObject,
   referencesNote,
   removeLinkFromFrontmatter,
   replaceLinkInFrontmatter,
 } from './core';
 import { getStrings } from './i18n';
 import type { FolderHierarchySettings, FolderNode, Journal, Plan, PlannedWrite } from './types';
+
+const parseYamlSafe: ParseYaml = parseYaml;
 
 export function pathIsExcluded(path: string, exclusions: string[]): boolean {
   const normalized = normalizePath(path).toLowerCase();
@@ -32,12 +36,7 @@ export function pathIsExcluded(path: string, exclusions: string[]): boolean {
 export function getFrontmatterData(content: string): Record<string, unknown> | null {
   const first = content.match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
   if (!first) return {};
-  try {
-    const parsed = parseYaml(first[1]);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
-  } catch {
-    return null;
-  }
+  return parseFrontmatterObject(first[1], parseYamlSafe);
 }
 
 function addUniqueTarget(map: Map<string, Set<string>>, source: string, target: string): void {
@@ -91,6 +90,7 @@ export class HierarchyEngine {
 
   getEffectiveExclusions(): string[] {
     const exclusions = [...this.getSettings().excludeFolders];
+    if (this.app.vault.configDir) exclusions.push(this.app.vault.configDir);
     // These configuration accessors are not exposed in every Obsidian API version,
     // so they are guarded and the user-editable list remains the fallback.
     const vaultWithConfig = this.app.vault as unknown as { getConfig?: (key: string) => unknown };

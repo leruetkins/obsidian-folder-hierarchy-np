@@ -76,5 +76,3 @@ npm run build
 - `tests/core.test.ts` covers pure frontmatter and link formatting logic.
 - `tests/graph.test.ts` covers graph edge categorization and filtering.
 - `tests/plugin.test.ts` covers full plugin workflows using a minimal Obsidian API mock.
-
-See [CHANGELOG.md](CHANGELOG.md) for release history.

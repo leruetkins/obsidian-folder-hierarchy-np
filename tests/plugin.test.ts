@@ -35,6 +35,7 @@ async function make(initial: Record<string, string>, options?: { lang?: string; 
   };
   const app = {
     vault: {
+      configDir: '.obsidian',
       getName: () => 'V', getRoot: tree, on() {},
       getMarkdownFiles: () => [...files.keys()].map((path) => new TFile(path)),
       getAbstractFileByPath: (path: string) => files.has(path) ? new TFile(path) : null,
