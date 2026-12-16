@@ -1,0 +1,9 @@
+{
+  "id": "folder-hierarchy-links",
+  "name": "Folder Hierarchy Links",
+  "version": "0.1.18",
+  "minAppVersion": "1.5.0",
+  "description": "Builds folder-note hierarchies and links notes through the Ссылки frontmatter property.",
+  "author": "Local plugin",
+  "isDesktopOnly": false
+}
